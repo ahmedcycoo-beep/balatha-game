@@ -1,0 +1,57 @@
+name: Build and Release APK
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Get dependencies
+        run: flutter pub get
+
+      - name: Run analyzer and tests
+        run: |
+          flutter analyze
+          flutter test
+
+      - name: Build release APK
+        run: flutter build apk --release
+
+      - name: Prepare APK artifact
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          if [[ "$TAG" != v* ]]; then TAG="v1.0.0"; fi
+          cp build/app/outputs/flutter-apk/app-release.apk "balatha-${TAG}.apk"
+          echo "APK_FILE=balatha-${TAG}.apk" >> "$GITHUB_ENV"
+          echo "RELEASE_TAG=${TAG}" >> "$GITHUB_ENV"
+
+      - name: Upload APK to GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view "$RELEASE_TAG" >/dev/null 2>&1 || gh release create "$RELEASE_TAG" \
+            --title "بَلَطْها! ${RELEASE_TAG} — لعبة عم زغلول" \
+            --notes "الإصدار ${RELEASE_TAG} من لعبة **بَلَطْها!** — لعبة بلوكات مصرية إدمانية بـ Flutter مع **عم زغلول** وشاشة افتتاحية بشعار **أحمد أشرف (AHMED ASHRAF)**."
+          gh release upload "$RELEASE_TAG" "$APK_FILE" --clobber
